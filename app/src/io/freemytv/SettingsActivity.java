@@ -34,6 +34,7 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.util.ArrayList;
@@ -988,10 +989,12 @@ public class SettingsActivity extends Activity {
          *  Watching's apps, watch from the screensaver, Android apps, status icons, Recent Apps, at power-on, Live TV button, weather, city, forecast,
          *  now playing, Home Assistant (only on builds with its address), quotes, one row per coin, then the TMDB and Watchmode keys and
          *  updates (the last row). */
-        private static final int CLOCK_ROW = 3, PHOTOS_ROW = 4, TOP_ROW = 6, PICKS_ROW = 7, WATCH_ROW = 8,
-                SAVER_ROW = 9, ANDROID_APPS_ROW = 10, STATUS_ICONS_ROW = 11, RECENTS_ROW = 12, POWER_ON_ROW = 13,
-                LIVE_BUTTON_ROW = 14, WEATHER_ROW = 15, CITY_ROW = 16, FORECAST_ROW = 17, PLAYING_ROW = 18,
-                HOME_ROW = Config.HOME_ASSISTANT ? 19 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 20 : 19, COIN_ROWS = QUOTES_ROW + 1;
+        private static final int VIDEO_ROW = 3, CONTRAST_ROW = 4, CLOCK_ROW = 5, PHOTOS_ROW = 6, SOUNDS_ROW = 7,
+                TOP_ROW = 8, PICKS_ROW = 9, WATCH_ROW = 10, SAVER_ROW = 11, ANDROID_APPS_ROW = 12,
+                STATUS_ICONS_ROW = 13, RECENTS_ROW = 14, POWER_ON_ROW = 15, LIVE_BUTTON_ROW = 16,
+                WEATHER_ROW = 17, CITY_ROW = 18, FORECAST_ROW = 19, PLAYING_ROW = 20,
+                HOME_ROW = Config.HOME_ASSISTANT ? 21 : -1, QUOTES_ROW = Config.HOME_ASSISTANT ? 22 : 21,
+                COIN_ROWS = QUOTES_ROW + 1;
         /** No "home" on Xiaomi TVs: their remote sends one Home press as a burst of presses (HomeView.BURST_MS). */
         private static final String[] RECENTS = RemoteKeys.XIAOMI ? new String[] {"off", "drawer"}
                 : new String[] {"off", "drawer", "home"};
@@ -1007,6 +1010,8 @@ public class SettingsActivity extends Activity {
             l.add(Ui.tr("Language"));
             l.add(Ui.tr("Temperature"));
             l.add(Ui.tr("Theme"));
+            l.add("Live Wallpaper");
+            l.add("High Contrast");
             l.add(Ui.tr("Clock"));
             l.add(Ui.tr("My Photos"));
             l.add(Ui.tr("Navigation sounds"));
@@ -1108,13 +1113,15 @@ public class SettingsActivity extends Activity {
             v[1] = unit.equals("C") ? "°C" : unit.equals("F") ? "°F" : Ui.tr("unit|Automatic");
             String theme = Prefs.theme();
             v[2] = theme.equals("light") ? Ui.tr("Light") : theme.equals("dark") ? Ui.tr("Dark") : Ui.tr("Automatic");
+            v[VIDEO_ROW] = liveVideoValue();
+            v[CONTRAST_ROW] = onOff(Prefs.highContrast());
             int photos = Photos.files(getContext()).size();
             v[PHOTOS_ROW] = photos == 0 ? Ui.tr("photos|None")
                     : Prefs.photos() ? Ui.plural("plural|one:{n} photo|other:{n} photos", photos) : Ui.tr("Off");
             if (ImmichPhotos.configured(getContext())) v[PHOTOS_ROW] = immichPhotosValue(photos);
             String clock = Prefs.clockFormat();
             v[CLOCK_ROW] = clock.equals("24") ? Ui.tr("24 hours") : clock.equals("12") ? Ui.tr("12 hours") : Ui.tr("Automatic");
-            v[5] = onOff(Prefs.sounds());
+            v[SOUNDS_ROW] = onOff(Prefs.sounds());
             v[PICKS_ROW] = "›";   // opens its own screen: Picks per tab and Picks from
             v[SAVER_ROW] = onOff(Prefs.saverWatch());
             String top = Prefs.topContent();
@@ -1148,6 +1155,16 @@ public class SettingsActivity extends Activity {
          * and the list is drawn at every frame while the focus moves: read again only when a setting changed or the
          * screen came back.
          */
+        private String liveVideoValue() {
+            List<File> clips = LiveVideo.files(getContext());
+            if (clips.isEmpty()) return Ui.tr("photos|None");
+            String sel = Prefs.liveVideo();
+            if ("off".equals(sel)) return Ui.tr("Off");
+            if ("auto".equals(sel)) return "Rotate all (" + clips.size() + ")";
+            for (File f : clips) if (f.getName().equals(sel)) return LiveVideo.label(f);
+            return "Rotate all (" + clips.size() + ")";
+        }
+
         private String liveButtonValue() {
             if (liveButtonText == null || liveButtonAt != Prefs.version) {
                 HomeApps.Item box = HomeApps.liveButtonInput(getContext());
@@ -1489,7 +1506,21 @@ public class SettingsActivity extends Activity {
                     Prefs.setClockFormat(CLOCKS[(at + dir + CLOCKS.length) % CLOCKS.length]);
                     break;
                 }
-                case 5: Prefs.setSounds(!Prefs.sounds()); break;
+                case VIDEO_ROW: {
+                    List<File> clips = LiveVideo.files(getContext());
+                    if (clips.isEmpty()) return;
+                    List<String> opts = new ArrayList<>();
+                    opts.add("off");
+                    opts.add("auto");
+                    for (File f : clips) opts.add(f.getName());
+                    int at = Math.max(0, opts.indexOf(Prefs.liveVideo()));
+                    Prefs.setLiveVideo(opts.get((at + dir + opts.size()) % opts.size()));
+                    return;
+                }
+                case CONTRAST_ROW:
+                    Prefs.setHighContrast(!Prefs.highContrast());
+                    return;
+                case SOUNDS_ROW: Prefs.setSounds(!Prefs.sounds()); break;
                 case PICKS_ROW: return;
                 case SAVER_ROW: Prefs.setSaverWatch(!Prefs.saverWatch()); break;
                 case TOP_ROW: {
@@ -2456,6 +2487,9 @@ public class SettingsActivity extends Activity {
                     : screen == HOME_SETTINGS && from + focus == POWER_ON_ROW && unavailable(focus) == null
                     ? Ui.tr("Only after a full start, not from standby.")
                     : screen == HOME_SETTINGS && (from + focus == keyRow() || from + focus == watchmodeRow()) ? Ui.tr("OK: send it from your phone, or type it.")
+                    : screen == HOME_SETTINGS && from + focus == VIDEO_ROW ? (LiveVideo.files(getContext()).isEmpty()
+                    ? "Send 4K .mp4 loops from a computer (tools/videos.py)." : "OK or ← → cycles space scenes or turns off.")
+                    : screen == HOME_SETTINGS && from + focus == CONTRAST_ROW ? "Stronger dark scrim and brighter labels over video."
                     : screen == HOME_SETTINGS && from + focus == updatesRow() ? (Updates.ready(updates, installed)
                     ? Ui.tr("OK installs it; Android asks first.") : Ui.tr("OK checks for a new version."))
                     : Ui.tr("OK or the arrows change the value.")), LIST_X * k + 30 * k, hy, hint);

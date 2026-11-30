@@ -150,7 +150,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
             recs.prefetchAll();
             dirty = true;
             chromeDirty = true;
-            prepareNext();
+            if (!LiveVideo.active(getContext())) prepareNext();
             handler.postDelayed(this, 60_000);
         }
     };
@@ -185,14 +185,15 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
         startedAt = clock();
         lastFrame = 0;
         failed.clear();
-        fallback = photos().isEmpty();
+        boolean video = LiveVideo.active(getContext());
+        fallback = video || photos().isEmpty();
         data.addListener(this);
         recs.addListener(this);
         data.refreshIfStale();
         recs.refreshIfStale();
         recs.prefetchAll();
-        Photos.importInbox(getContext(), () -> { if (running) prepareNext(); });
-        prepareNext();
+        Photos.importInbox(getContext(), () -> { if (running && !LiveVideo.active(getContext())) prepareNext(); });
+        if (!video) prepareNext();
         handler.postDelayed(tick, 60_000);
         playing.start();
         Choreographer.getInstance().postFrameCallback(this);
@@ -235,7 +236,7 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
     }
 
     @Override public void onRecs() {
-        if (running) prepareNext();
+        if (running && !LiveVideo.active(getContext())) prepareNext();
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -816,11 +817,15 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
 
     private void drawFallback(Canvas canvas, long up, float alpha) {
         float t = (up - startedAt) / 1000f;
-        if (up - lastSky >= 100) {
-            lastSky = up;
-            scene.advance(timeOffset + t);
+        if (LiveVideo.active(getContext())) {
+            canvas.drawColor(Prefs.highContrast() ? 0x52000000 : 0x24000000);
+        } else {
+            if (up - lastSky >= 100) {
+                lastSky = up;
+                scene.advance(timeOffset + t);
+            }
+            scene.drawBackground(canvas);
         }
-        scene.drawBackground(canvas);
         if (dirty) {
             Canvas rc = content.beginRecording(w, h);
             try {

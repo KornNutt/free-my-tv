@@ -409,6 +409,22 @@ final class Prefs {
     static boolean androidApps() { return sp().getBoolean("androidapps", false); }
     static void setAndroidApps(boolean on) { put("androidapps", on); }
 
+    // MARK: - Live video wallpaper and High Contrast
+
+    /** "auto" (rotate all clips), "off", or a specific filename inside LiveVideo.dir(). */
+    static String liveVideo() { return sp().getString("liveVideo", "auto"); }
+    static void setLiveVideo(String value) {
+        sp().edit().putString("liveVideo", value).commit();
+        version++;
+    }
+
+    /** Stronger dark readability scrim and crisper white text over live wallpapers. */
+    static boolean highContrast() { return sp().getBoolean("highContrast", true); }
+    static void setHighContrast(boolean on) {
+        sp().edit().putBoolean("highContrast", on).commit();
+        version++;
+    }
+
     // MARK: - TMDB key
 
     /**

@@ -29,6 +29,7 @@ public class HomeActivity extends Activity {
                 || Intent.ACTION_ALL_APPS.equals(intent.getAction()));
     }
     private HomeView home;
+    private LiveVideo.PlayerView video;
     private int prefsVersion = Prefs.version;   // settings changed while we were away: start over
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -49,8 +50,12 @@ public class HomeActivity extends Activity {
             return;
         }
         Ui.init(this);
+        video = new LiveVideo.PlayerView(this);
         home = new HomeView(this);
-        setContentView(home);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(video);
+        root.addView(home);
+        setContentView(root);
         getWindow().setBackgroundDrawable(null);
         if (wantsAllApps(getIntent())) home.showAllApps();
         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
@@ -103,6 +108,7 @@ public class HomeActivity extends Activity {
             return;
         }
         if (home != null) home.resume();
+        if (video != null) video.start();
         if (liveDark && home != null) {   // the screen came on with the home screen in front
             liveDark = false;
             home.removeCallbacks(powerOnLive);
@@ -117,6 +123,7 @@ public class HomeActivity extends Activity {
             PowerManager power = getSystemService(PowerManager.class);
             liveDark = power != null && !power.isInteractive();
         }
+        if (video != null) video.stop();
         if (home != null) home.pause();
         super.onPause();
     }
@@ -149,6 +156,7 @@ public class HomeActivity extends Activity {
     private static final long TWICE_MS = 700;
 
     @Override protected void onDestroy() {
+        if (video != null) video.stop();
         if (home != null) {
             home.removeCallbacks(powerOnLive);
             home.destroy();

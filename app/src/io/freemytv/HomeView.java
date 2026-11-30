@@ -1339,7 +1339,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Day or night right now (from the sun at your location); `animate`: with the transition. */
     private void checkNight(boolean animate) {
-        boolean want = data.isNight(System.currentTimeMillis());
+        boolean want = LiveVideo.active(getContext()) || data.isNight(System.currentTimeMillis());
         if (want == nightTarget) return;
         nightTarget = want;
         if (animate && running) {
@@ -1403,17 +1403,18 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
 
     /** Text colors for the current night value (dark by day, white at night). */
     private void applyTone() {
+        boolean hc = Prefs.highContrast() && dark() > 0.5f;
         lTitle.setColor(tone(L_INK, WHITE));
-        lTab.setColor(tone(L_DIM, 0xFF8E8E93));
+        lTab.setColor(hc ? 0xFFE5E5EA : tone(L_DIM, 0xFF8E8E93));
         lTabOn.setColor(tone(L_INK, WHITE));
         lCardTitle.setColor(tone(L_INK, WHITE));
-        lCardMeta.setColor(tone(L_DIM, 0xFF98989D));
-        lQuote.setColor(tone(L_FAINT, 0xB8FFFFFF));
+        lCardMeta.setColor(hc ? 0xFFE5E5EA : tone(L_DIM, 0xFF98989D));
+        lQuote.setColor(hc ? 0xEBFFFFFF : tone(L_FAINT, 0xB8FFFFFF));
         lTip.setColor(tone(L_INK, WHITE));
-        lDate.setColor(tone(L_DIM, 0xFF98989D));
+        lDate.setColor(hc ? 0xFFE5E5EA : tone(L_DIM, 0xFF98989D));
         lClock.setColor(tone(L_INK, WHITE));
-        lWeather.setColor(tone(L_DIM, 0xFF98989D));
-        lClockQuote.setColor(tone(L_DIM, 0xFF98989D));
+        lWeather.setColor(hc ? 0xFFE5E5EA : tone(L_DIM, 0xFF98989D));
+        lClockQuote.setColor(hc ? 0xFFE5E5EA : tone(L_DIM, 0xFF98989D));
         staleQuote.setColor(tone(L_FAINT, 0x99FFFFFF));
         if (continueMode()) applyWatchContrast();
     }
@@ -4567,11 +4568,54 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
         heroDirty = true;
     }
 
+    private LinearGradient videoScrimStd, videoScrimHc, videoLeftScrim;
+
+    private void drawVideoScrim(Canvas c) {
+        boolean hc = Prefs.highContrast();
+        if (hc) {
+            if (videoScrimHc == null) {
+                videoScrimHc = new LinearGradient(0, 0, 0, h,
+                        new int[] {0x78000000, 0x2A000000, 0xC4000000},
+                        new float[] {0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+            }
+            if (videoLeftScrim == null) {
+                videoLeftScrim = new LinearGradient(0, 0, w * 0.65f, 0,
+                        0x58000000, 0x00000000, Shader.TileMode.CLAMP);
+            }
+            fill.setColorFilter(null);
+            fill.setAlpha(255);
+            fill.setShader(videoScrimHc);
+            c.drawRect(screen, fill);
+            fill.setShader(videoLeftScrim);
+            c.drawRect(screen, fill);
+        } else {
+            if (videoScrimStd == null) {
+                videoScrimStd = new LinearGradient(0, 0, 0, h,
+                        new int[] {0x42000000, 0x10000000, 0x7A000000},
+                        new float[] {0f, 0.44f, 1f}, Shader.TileMode.CLAMP);
+            }
+            fill.setColorFilter(null);
+            fill.setAlpha(255);
+            fill.setShader(videoScrimStd);
+            c.drawRect(screen, fill);
+        }
+        fill.setShader(null);
+        float d = Ui.clamp(drawer.value);
+        if (d > 0.002f) {
+            fill.setColor(Ui.alpha(0xFF000000, (hc ? 0.66f : 0.48f) * d));
+            c.drawRect(screen, fill);
+        }
+    }
+
     /**
      * Background: the focused card's photo, heavily blurred and almost white; without it, a light gradient. At night,
      * the same photo almost black (or a dark gradient), drawn on top during the transition.
      */
     private void drawLightSky(Canvas c) {
+        if (LiveVideo.active(getContext())) {
+            drawVideoScrim(c);
+            return;
+        }
         long up = SystemClock.uptimeMillis();
         float e = bgFadeAt == 0 ? 1 : fadeEase(bgFadeAt, up);
         boolean fading = bgFadeAt != 0;

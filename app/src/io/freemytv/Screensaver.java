@@ -11,6 +11,7 @@ import android.view.KeyEvent;
  */
 public class Screensaver extends DreamService {
     private DreamView view;
+    private LiveVideo.PlayerView video;
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -22,8 +23,12 @@ public class Screensaver extends DreamService {
         setInteractive(Prefs.saverWatch());   // interactive: the keys come here instead of waking the TV
         setFullscreen(true);
         setScreenBright(true);
+        video = new LiveVideo.PlayerView(this);
         view = new DreamView(this);
-        setContentView(view);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(video);
+        root.addView(view);
+        setContentView(root);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -40,15 +45,18 @@ public class Screensaver extends DreamService {
 
     @Override public void onDreamingStarted() {
         super.onDreamingStarted();
+        if (video != null) video.start();
         if (view != null) view.start();
     }
 
     @Override public void onDreamingStopped() {
+        if (video != null) video.stop();
         if (view != null) view.stop();
         super.onDreamingStopped();
     }
 
     @Override public void onDetachedFromWindow() {
+        if (video != null) video.stop();
         if (view != null) view.stop();
         super.onDetachedFromWindow();
     }
